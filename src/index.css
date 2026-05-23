@@ -1,0 +1,19 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
+  
+  --color-brand-yellow: #FFD21E;
+  --color-brand-blue: #4B96FF;
+  --color-brand-pink: #FF85E3;
+  --color-brand-green: #27D087;
+  --color-brand-purple: #9D7BFF;
+}
+
+@layer utilities {
+  .pb-safe-area {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
