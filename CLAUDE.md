@@ -41,10 +41,13 @@ Owns: the supabase auth session (`authUser: { id, email, fullName }`), the match
 
 The provider's `useEffect` does: `supabase.auth.getSession()` (seed) + `supabase.auth.onAuthStateChange` (subscribe) + a Realtime channel on `public.users` filtered to the current uid (so a profile edit elsewhere propagates). When `session` is null, all of these clear. Use `authResolved` (not `user !== null`) to gate the initial spinner; the difference is "still loading" vs "definitely signed out."
 
-**2. Domain hooks (`src/hooks/`) — per-screen reactive data.**
-Each domain that needs Realtime gets one hook: `useActiveList(householdId)`, `useItems(listId)`, `useMessages(householdId)`. They follow an identical template — `useState` for the cache, one `useEffect` keyed on the id that does seed-fetch + Realtime subscribe + cleanup. The hook returns the data directly; no event bus, no shared module-level cache.
+**2. Domain hooks (`src/hooks/`) + external stores (`src/lib/stores/`) — reactive data.**
+Each domain that needs Realtime is split in two: a thin React hook (`useActiveList`, `useItems`, `useMessages`) and the keyed external store it reads from (`activeListStore`, `itemsStore`, `messagesStore`). The hook is a one-liner over `useSyncExternalStore`. The store, built via the `createKeyedStore` factory in `src/lib/stores/_create.ts`, owns:
+- a per-key cache (`Map<id, { data, listeners, teardown }>`),
+- the Supabase Realtime channel (opened on first subscriber, closed when listener count hits zero),
+- the seed-fetch (kicked off when the channel opens).
 
-This means each screen owns its subscription lifecycle: navigate away → component unmounts → channel closes → memory reclaimed. Trade-off documented further down.
+This is the shape React officially recommends for subscribing to external mutable systems (https://react.dev/learn/you-might-not-need-an-effect). It satisfies `react-hooks/set-state-in-effect` — no setState in any effect body — and dedupes work across consumers: if two components render `useMessages(sameId)`, they share one channel and one cache. Channel lifecycle is refcount-based: it stays open as long as at least one component is subscribed, regardless of which screen.
 
 ### `src/lib/db.ts` is stateless
 
@@ -82,12 +85,12 @@ A `ShoppingList` (`status: 'draft' | 'active' | 'archived'`) is the unit of coor
 
 ### Realtime + reactivity rules
 
-When adding a new domain that needs Realtime, mirror the existing hook template:
+When adding a new domain that needs Realtime, mirror the existing **store + hook** template (see `src/lib/stores/messages.ts` + `src/hooks/useMessages.ts` for the reference implementation):
 
-1. `useState<T>(INITIAL)` where `INITIAL` is a **module-level constant** if it's an empty array/object (so it's referentially stable across renders).
-2. One `useEffect` keyed on the id (`listId`, `householdId`, etc.). Inside it: seed-query, open a channel via `supabase.channel(name).on('postgres_changes', filter, handler).subscribe()`.
-3. Cleanup function removes the channel and flips a `cancelled` flag for any in-flight async work.
-4. For append-only tables (e.g. `messages`), the channel handler can map a single row via `*FromRow` and append. For tables where any row may change (`lists`, `items`), the simplest correct handler re-runs the seed query.
+1. **Create the store** in `src/lib/stores/<domain>.ts` using `createKeyedStore<V>(empty, initialize)`. The `initialize(key)` callback returns a function `({set, get}) => teardown` that opens the Realtime channel + seeds the cache via `db.fetch*`. Call `set(...)` whenever cached data changes; the factory handles listener fan-out. Return a cleanup function from the initializer that closes the channel and flips a `cancelled` flag for any in-flight async work.
+2. **Create the hook** in `src/hooks/use<Domain>.ts` as a one-liner: `useMemo` the store handle keyed on the id, then `useSyncExternalStore(store.subscribe, store.getSnapshot)`.
+3. **For append-only tables** (e.g. `messages`), the channel handler can map a single row via `*FromRow` and call `set([...get(), msg])`. **For tables where any row may change** (`lists`, `items`), the channel handler re-runs the seed query and calls `set(result)`.
+4. **Empty defaults** must be module-level constants so `getSnapshot` returns a stable reference when there's no data (otherwise `useSyncExternalStore` will loop).
 
 ### Styling
 

@@ -24,14 +24,12 @@ export default function ListScreen({ user }: { user: User }) {
   const [newItemQty, setNewItemQty] = useState('1');
   const [showProblemModal, setShowProblemModal] = useState<Item | null>(null);
   const [showStartModal, setShowStartModal] = useState(false);
-  const [inviteLink, setInviteLink] = useState('');
 
-  // Restore invite link if token exists in DB but not in state
-  useEffect(() => {
-    if (activeList?.inviteToken && !inviteLink) {
-      setInviteLink(`${window.location.origin}/join/${activeList.inviteToken}`);
-    }
-  }, [activeList?.inviteToken, inviteLink]);
+  // Derived from activeList.inviteToken — Realtime keeps it in sync after
+  // startTrip / cancelTrip. No local state needed.
+  const inviteLink = activeList?.inviteToken
+    ? `${window.location.origin}/join/${activeList.inviteToken}`
+    : '';
 
   // Detect "shopper just joined" via Realtime state transition. We track the
   // shopperId observed last render; when it goes from unset to set-by-someone-
@@ -89,12 +87,10 @@ export default function ListScreen({ user }: { user: User }) {
   const handleStartTrip = async (isSelf: boolean) => {
     if (!activeList) return;
     const { inviteToken } = await db.startTrip(activeList.id, isSelf ? user.id : undefined);
-    if (inviteToken) {
-      const url = `${window.location.origin}/join/${inviteToken}`;
-      setInviteLink(url);
-    } else {
-      setShowStartModal(false);
-    }
+    // Realtime push will update activeList.inviteToken; inviteLink derives from
+    // that. Just close the modal regardless.
+    setShowStartModal(false);
+    void inviteToken;
   };
 
   const markProblem = (status: 'oos' | 'skipped') => {
@@ -195,8 +191,7 @@ export default function ListScreen({ user }: { user: User }) {
              ) : user.role === 'sender' ? (
                <Button variant="outline" className="flex-1 border-red-200 text-red-500 hover:bg-red-50" onClick={() => {
                  if(confirm("Mau batalkan trip ini? Daftar akan terbuka kembali.")) {
-                   db.cancelTrip(activeList.id);
-                   setInviteLink('');
+                   void db.cancelTrip(activeList.id);
                  }
                }}>Batalkan Trip 🛑</Button>
              ) : null}
@@ -208,8 +203,7 @@ export default function ListScreen({ user }: { user: User }) {
         <div className="mb-8">
            <Button variant="outline" className="w-full border-red-200 text-red-500 hover:bg-red-50 h-14" onClick={() => {
              if(confirm("Batal cari shopper? Link yang sudah dikirim tidak akan bisa dipakai lagi.")) {
-               db.cancelTrip(activeList.id);
-               setInviteLink('');
+               void db.cancelTrip(activeList.id);
              }
            }}>
              <X size={18} className="mr-2" /> Batal Cari Shopper

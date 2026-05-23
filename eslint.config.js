@@ -50,13 +50,6 @@ export default tseslint.config(
       // We have a `void promise` convention for fire-and-forget mutations
       // inside event handlers. Don't flag that as floating.
       '@typescript-eslint/no-floating-promises': 'off',
-
-      // react-hooks v7 added this rule. It's too strict for the
-      // initial-fetch-then-subscribe pattern used by every domain hook
-      // (useActiveList, useItems, useMessages) — the setState inside the
-      // effect body IS the seed update, which is the correct shape per
-      // https://react.dev/reference/react/useSyncExternalStore .
-      'react-hooks/set-state-in-effect': 'off',
     },
   },
   {
