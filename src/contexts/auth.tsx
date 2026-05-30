@@ -23,11 +23,11 @@ type AuthValue = {
 const AuthContext = createContext<AuthValue | null>(null);
 
 function userFromRow(r: any): User {
-  return { id: r.id, displayName: r.display_name, householdId: r.household_id, role: r.role };
+  return { id: r.id, displayName: r.display_name, householdId: r.household_id };
 }
 
 function userToRow(u: User) {
-  return { id: u.id, display_name: u.displayName, household_id: u.householdId, role: u.role };
+  return { id: u.id, display_name: u.displayName, household_id: u.householdId };
 }
 
 function authUserFromSession(session: Session | null): AuthUser | null {

@@ -5,7 +5,6 @@ import { useAuth } from '../contexts/auth';
 import { Button, Input } from '../components/ui';
 import { ShoppingBag } from 'lucide-react';
 
-type Role = 'sender' | 'shopper' | 'helper';
 type Mode = 'login' | 'register';
 const PENDING_KEY = 'onboarding-pending';
 
@@ -24,7 +23,6 @@ export default function Onboarding() {
   const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
   const [householdName, setHouseholdName] = useState('');
-  const [role, setRole] = useState<Role>('sender');
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { authUser, user, authResolved, upsertProfile, signInWithGoogle } = useAuth();
@@ -43,13 +41,12 @@ export default function Onboarding() {
       }
       if (cancelled) return;
       try {
-        const payload = JSON.parse(stashed) as { name: string; householdName: string; role: Role };
+        const payload = JSON.parse(stashed) as { name: string; householdName: string };
         const hh = await db.createHousehold(payload.householdName);
         await upsertProfile({
           id: authUser.id,
           displayName: payload.name || authUser.fullName || 'User',
           householdId: hh.id,
-          role: payload.role,
         });
         sessionStorage.removeItem(PENDING_KEY);
         navigate('/');
@@ -89,7 +86,7 @@ export default function Onboarding() {
     if (!name || !householdName) return;
     setIsLoading(true);
     try {
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name, householdName, role }));
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name, householdName }));
       await signInWithGoogle(window.location.origin + '/');
       // Browser is now redirecting to Google; nothing else to do.
     } catch (e) {
@@ -140,21 +137,6 @@ export default function Onboarding() {
               <div>
                 <label className="block text-[13px] font-bold text-zinc-400 uppercase tracking-wider mb-2 ml-1">Nama Rumah Tangga 🏠</label>
                 <Input value={householdName} onChange={e => setHouseholdName(e.target.value)} placeholder="Keluarga..." />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-bold text-zinc-400 uppercase tracking-wider mb-2 ml-1">Peran Kamu 🎭</label>
-                <div className="flex gap-3">
-                  {(['sender', 'shopper'] as const).map(r => (
-                    <button
-                      key={r}
-                      className={`flex-1 py-4 text-[13px] rounded-2xl border-2 font-bold transition-all ${role === r ? 'bg-brand-blue border-brand-blue text-white shadow-lg scale-[1.02]' : 'bg-white border-zinc-100 text-zinc-400 hover:border-zinc-200 active:scale-[0.98]'}`}
-                      onClick={() => setRole(r)}
-                    >
-                      {r === 'sender' ? '✍️ Pembuat' : '🛒 Belanja'}
-                    </button>
-                  ))}
-                </div>
               </div>
             </div>
           )}
