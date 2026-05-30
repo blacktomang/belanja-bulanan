@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 // ---------------------------------------------------------------------------
 // Stateless data access. Caching + reactivity live in React hooks (useAuth,
-// useActiveList, useItems, useMessages) — not here.
+// useLists, useList, useItems, useMessages) — not here.
 // ---------------------------------------------------------------------------
 
 enum OperationType {
@@ -13,6 +13,7 @@ enum OperationType {
   LIST = 'list',
   GET = 'get',
   WRITE = 'write',
+  DELETE = 'delete',
 }
 
 interface DbErrorInfo {
@@ -47,22 +48,26 @@ function listFromRow(r: Row): ShoppingList {
   return {
     id: r.id,
     householdId: r.household_id,
+    name: r.name ?? 'Belanja',
     status: r.status,
     createdAt: r.created_at,
     startedAt: r.started_at ?? undefined,
     shopperId: r.shopper_id ?? undefined,
     inviteToken: r.invite_token ?? undefined,
+    createdBy: r.created_by ?? undefined,
   };
 }
 function listToRow(l: ShoppingList): Row {
   return {
     id: l.id,
     household_id: l.householdId,
+    name: l.name,
     status: l.status,
     created_at: l.createdAt,
     started_at: l.startedAt ?? null,
     shopper_id: l.shopperId ?? null,
     invite_token: l.inviteToken ?? null,
+    created_by: l.createdBy ?? null,
   };
 }
 
@@ -135,37 +140,60 @@ export const db = {
   },
 
   // --- LISTS ---
-  async fetchActiveList(householdId: string): Promise<ShoppingList | null> {
+  // Every list the household owns, newest first. The home screen renders these
+  // and lets the user open one or create a new one.
+  async fetchLists(householdId: string): Promise<ShoppingList[]> {
     const { data, error } = await supabase
       .from('lists')
       .select('*')
       .eq('household_id', householdId)
-      .in('status', ['draft', 'active'])
-      .order('created_at', { ascending: false })
-      .limit(2);
+      .order('created_at', { ascending: false });
     if (error) handleDbError(error, OperationType.LIST, 'lists');
-    const lists = (data ?? []).map(listFromRow);
-    return (
-      lists.find((l) => l.status === 'active') ??
-      lists.find((l) => l.status === 'draft') ??
-      null
-    );
+    return (data ?? []).map(listFromRow);
   },
 
-  async ensureActiveList(householdId: string): Promise<ShoppingList> {
-    const existing = await db.fetchActiveList(householdId);
-    console.log('Ensuring active list for household', householdId, 'Found existing:', existing);
-    if (existing) return existing;
+  async fetchList(listId: string): Promise<ShoppingList | null> {
+    const { data, error } = await supabase
+      .from('lists')
+      .select('*')
+      .eq('id', listId)
+      .maybeSingle();
+    if (error) handleDbError(error, OperationType.GET, `lists/${listId}`);
+    return data ? listFromRow(data) : null;
+  },
+
+  async createList(householdId: string, name: string, createdBy: string): Promise<ShoppingList> {
     const listId = uuidv4();
     const newList: ShoppingList = {
       id: listId,
       householdId,
+      name,
       status: 'draft',
       createdAt: Date.now(),
+      createdBy,
     };
     const { error } = await supabase.from('lists').insert(listToRow(newList));
     if (error) handleDbError(error, OperationType.WRITE, `lists/${listId}`);
     return newList;
+  },
+
+  // Rename + delete are creator-only — enforced server-side by the
+  // lists_restrict_update_cols trigger (rename) and lists_delete_creator RLS
+  // policy (delete). The UI also gates these to the creator.
+  async renameList(listId: string, name: string) {
+    const { error } = await supabase
+      .from('lists')
+      .update({ name })
+      .eq('id', listId);
+    if (error) handleDbError(error, OperationType.UPDATE, `lists/${listId}`);
+  },
+
+  async deleteList(listId: string) {
+    const { error } = await supabase
+      .from('lists')
+      .delete()
+      .eq('id', listId);
+    if (error) handleDbError(error, OperationType.DELETE, `lists/${listId}`);
   },
 
   async startTrip(listId: string, shopperId?: string): Promise<{ inviteToken?: string }> {

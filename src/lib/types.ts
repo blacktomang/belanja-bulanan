@@ -16,11 +16,13 @@ export interface User {
 export interface ShoppingList {
   id: string;
   householdId: string;
+  name: string;
   status: 'draft' | 'active' | 'archived';
   createdAt: number;
   startedAt?: number;
   shopperId?: string;
   inviteToken?: string;
+  createdBy?: string;
 }
 
 export type ItemStatus = 'pending' | 'bought' | 'substituted' | 'oos' | 'skipped';

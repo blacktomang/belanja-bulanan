@@ -42,7 +42,7 @@ Owns: the supabase auth session (`authUser: { id, email, fullName }`), the match
 The provider's `useEffect` does: `supabase.auth.getSession()` (seed) + `supabase.auth.onAuthStateChange` (subscribe) + a Realtime channel on `public.users` filtered to the current uid (so a profile edit elsewhere propagates). When `session` is null, all of these clear. Use `authResolved` (not `user !== null`) to gate the initial spinner; the difference is "still loading" vs "definitely signed out."
 
 **2. Domain hooks (`src/hooks/`) + external stores (`src/lib/stores/`) — reactive data.**
-Each domain that needs Realtime is split in two: a thin React hook (`useActiveList`, `useItems`, `useMessages`) and the keyed external store it reads from (`activeListStore`, `itemsStore`, `messagesStore`). The hook is a one-liner over `useSyncExternalStore`. The store, built via the `createKeyedStore` factory in `src/lib/stores/_create.ts`, owns:
+Each domain that needs Realtime is split in two: a thin React hook (`useLists`, `useList`, `useItems`, `useMessages`) and the keyed external store it reads from (`listsStore`, `listStore`, `itemsStore`, `messagesStore`). `useLists(householdId)` returns all of a household's lists (the home overview); `useList(listId)` returns one list (the detail screen). The hook is a one-liner over `useSyncExternalStore`. The store, built via the `createKeyedStore` factory in `src/lib/stores/_create.ts`, owns:
 - a per-key cache (`Map<id, { data, listeners, teardown }>`),
 - the Supabase Realtime channel (opened on first subscriber, closed when listener count hits zero),
 - the seed-fetch (kicked off when the channel opens).
@@ -51,7 +51,7 @@ This is the shape React officially recommends for subscribing to external mutabl
 
 ### `src/lib/db.ts` is stateless
 
-Pure async queries and mutations against Supabase — no cache, no events, no React imports. Fetch methods: `fetchActiveList`, `fetchItems`, `fetchMessages`. Mutations: `createHousehold`, `ensureActiveList`, `startTrip`, `joinTrip`, `finishTrip`, `cancelTrip`, `addItem`, `updateItemStatus`, `addMessage`. Two row mappers are exported (`itemFromRow`, `messageFromRow`) because the domain hooks need them to convert Realtime `postgres_changes` payloads from snake_case rows; everything else stays internal.
+Pure async queries and mutations against Supabase — no cache, no events, no React imports. Fetch methods: `fetchLists`, `fetchList`, `fetchItems`, `fetchMessages`. Mutations: `createHousehold`, `createList`, `renameList`, `deleteList`, `startTrip`, `joinTrip`, `finishTrip`, `cancelTrip`, `addItem`, `updateItemStatus`, `addMessage`. Two row mappers are exported (`itemFromRow`, `messageFromRow`) because the domain hooks need them to convert Realtime `postgres_changes` payloads from snake_case rows; everything else stays internal.
 
 All writes funnel through `handleDbError`, which logs a structured `errInfo` and rethrows so callers get a useful stack trace.
 
@@ -66,20 +66,20 @@ If you find yourself prop-drilling data from a hook down through 3+ components, 
 
 ### Trip lifecycle
 
-A `ShoppingList` (`status: 'draft' | 'active' | 'archived'`) is the unit of coordination. Items can only be created/edited while `status == 'draft'`; during `'active'` only the `shopperId` user can update `status`/`substitute` on items (enforced in UI and in RLS policies + triggers). Two paths to `active`:
+A `ShoppingList` (`status: 'draft' | 'active' | 'archived'`) is the unit of coordination. A household has **many** lists, each with a `name` (e.g. "Belanja Maret 01 2026") and a `created_by`. The home screen (`ListsScreen` at `/`) shows them all newest-first and lets the user create one (auto-named, editable); a list detail lives at `/list/:id` (`ListScreen`). Only `created_by` may rename (`renameList`) or delete (`deleteList`) a list — gated in the UI and enforced server-side (rename via the `lists_restrict_update_cols` trigger, delete via the `lists_delete_creator` RLS policy). Items can only be created/edited while `status == 'draft'`; during `'active'` only the `shopperId` user can update `status`/`substitute` on items (enforced in UI and in RLS policies + triggers). Two paths to `active`:
 - Sender shops themselves → `startTrip(listId, shopperId=me)` flips status directly.
-- Sender invites someone → `startTrip(listId)` mints an 8-char `inviteToken`, list stays `draft` but UI treats `inviteToken != null` as "waiting for shopper". The shopper opens `/join/:token`, `joinTrip` updates the list to `active`, sets `shopperId`, clears the token. The sender's `ListScreen` detects the transition via a Realtime update to the lists table (no app-level event bus — `useActiveList` re-fetches, then a `useRef`-based transition detector fires the alert).
+- Sender invites someone → `startTrip(listId)` mints an 8-char `inviteToken`, list stays `draft` but UI treats `inviteToken != null` as "waiting for shopper". The shopper opens `/join/:token`, `joinTrip` updates the list to `active`, sets `shopperId`, clears the token. The sender's `ListScreen` detects the transition via a Realtime update to the lists table (no app-level event bus — `useList` re-fetches, then a `useRef`-based transition detector fires the alert).
 
 ### Routing & auth
 
-`react-router-dom@7` `BrowserRouter`. `App.tsx` defines two top-level routes: `/join/:token` (renders `JoinTrip` regardless of auth state, so fresh shoppers can hit it) and `/*` (renders `AppLayout` when `useAuth().user` is non-null, otherwise `Onboarding`). Inside `AppLayout`: `/`, `/chat`, `/settings`. Both auth callsites (Onboarding, JoinTrip) call `useAuth().signInWithGoogle(redirectTo)`, which delegates to `supabase.auth.signInWithOAuth({ provider: 'google' })` — a full-page **redirect**. Each stashes its form payload in `sessionStorage` before redirecting, then a `useEffect` reads `useAuth().authUser` and the stashed payload on mount to complete the flow.
+`react-router-dom@7` `BrowserRouter`. `App.tsx` defines two top-level routes: `/join/:token` (renders `JoinTrip` regardless of auth state, so fresh shoppers can hit it) and `/*` (renders `AppLayout` when `useAuth().user` is non-null, otherwise `Onboarding`). Inside `AppLayout`: `/` (lists overview), `/list/:id` (one list), `/chat`, `/settings`. Both auth callsites (Onboarding, JoinTrip) call `useAuth().signInWithGoogle(redirectTo)`, which delegates to `supabase.auth.signInWithOAuth({ provider: 'google' })` — a full-page **redirect**. Each stashes its form payload in `sessionStorage` before redirecting, then a `useEffect` reads `useAuth().authUser` and the stashed payload on mount to complete the flow.
 
 ### Database security model
 
 `supabase/migrations/*_initial_schema.sql` is the authoritative spec — RLS policies + triggers enforce invariants the client cannot. Key constraints when adding features:
 - RLS is enabled on every table; default deny.
 - Membership is resolved via `private.is_member_of(household_id)` (security-definer helper in the private schema so it isn't exposed via the Data API). Adding a new household-scoped table means writing the same membership check on its policies.
-- `lists` updates are restricted to mutable fields (`status`, `shopper_id`, `invite_token`, `started_at`) by the `lists_restrict_update_cols` trigger. Adding a new mutable list field means updating that trigger.
+- `lists` updates are restricted to mutable fields (`status`, `shopper_id`, `invite_token`, `started_at`, `name`) by the `lists_restrict_update_cols` trigger; `id`/`household_id`/`created_at`/`created_by` are immutable, and `name` may only change when `auth.uid() = created_by`. Adding a new mutable list field means updating that trigger. Deleting a list is creator-only (`lists_delete_creator`); items cascade-delete with it.
 - `items` insert requires the parent list to be `status='draft'`; updates during `active` are limited to `status`/`substitute` and only by the `shopper_id` (enforced jointly by `items_update_member` policy and `items_restrict_update_cols` trigger).
 - `users` self-update only validates that `id` doesn't change; the application restricts to `display_name`, `role`, `household_id`.
 

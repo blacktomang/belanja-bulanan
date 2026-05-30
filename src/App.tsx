@@ -3,6 +3,7 @@ import { ShoppingBag, MessageCircle, Settings, LogOut } from 'lucide-react';
 import { useAuth } from './contexts/auth';
 import { User } from './lib/types';
 import Onboarding from './pages/Onboarding';
+import ListsScreen from './pages/ListsScreen';
 import ListScreen from './pages/ListScreen';
 import ChatScreen from './pages/ChatScreen';
 import JoinTrip from './pages/JoinTrip';
@@ -11,13 +12,16 @@ function AppLayout({ user }: { user: User }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { signOut } = useAuth();
+  // The "Daftar" tab covers both the overview ("/") and any list detail ("/list/:id").
+  const onListTab = location.pathname === '/' || location.pathname.startsWith('/list');
 
   return (
     <div className="min-h-screen bg-[#FDFDFD] flex justify-center font-sans text-zinc-900 selection:bg-brand-yellow/30">
       <div className="w-full max-w-md bg-white min-h-screen relative flex flex-col md:shadow-2xl md:my-4 md:rounded-[3rem] overflow-hidden border-8 border-white">
         <main className="flex-1 overflow-y-auto">
           <Routes>
-            <Route path="/" element={<ListScreen user={user} />} />
+            <Route path="/" element={<ListsScreen user={user} />} />
+            <Route path="/list/:id" element={<ListScreen user={user} />} />
             <Route path="/chat" element={<ChatScreen user={user} />} />
             <Route path="/settings" element={
               <div className="p-8">
@@ -48,12 +52,12 @@ function AppLayout({ user }: { user: User }) {
           <div className="flex justify-around items-center h-20 px-4">
             <button
               onClick={() => navigate('/')}
-              className={`flex flex-col items-center justify-center w-full h-full rounded-2xl transition-all ${location.pathname === '/' ? 'text-brand-blue bg-brand-blue/5' : 'text-zinc-400 hover:text-zinc-600'}`}
+              className={`flex flex-col items-center justify-center w-full h-full rounded-2xl transition-all ${onListTab ? 'text-brand-blue bg-brand-blue/5' : 'text-zinc-400 hover:text-zinc-600'}`}
             >
-              <div className={`p-2 rounded-xl transition-all ${location.pathname === '/' ? 'bg-brand-blue text-white shadow-lg' : ''}`}>
+              <div className={`p-2 rounded-xl transition-all ${onListTab ? 'bg-brand-blue text-white shadow-lg' : ''}`}>
                 <ShoppingBag size={24} strokeWidth={2.5} />
               </div>
-              <span className={`text-[11px] font-bold mt-1 ${location.pathname === '/' ? 'opacity-100' : 'opacity-0'}`}>Daftar</span>
+              <span className={`text-[11px] font-bold mt-1 ${onListTab ? 'opacity-100' : 'opacity-0'}`}>Daftar</span>
             </button>
             <button
               onClick={() => navigate('/chat')}

@@ -63,14 +63,14 @@ export default function Onboarding() {
   }, [navigate, authUser, user, upsertProfile]);
 
   // A user who signed in via "Masuk" but has no profile yet (brand-new Google
-  // account) lands here with a session but no household. Nudge them into the
-  // register flow and prefill their name from Google.
-  useEffect(() => {
-    if (!authResolved || !authUser || user) return;
-    if (sessionStorage.getItem(PENDING_KEY)) return;
-    setMode('register');
-    setName(prev => prev || authUser.fullName || '');
-  }, [authResolved, authUser, user]);
+  // account) lands here with a session but no household — they MUST register.
+  // Derive that rather than flipping state in an effect (which the project's
+  // lint rules forbid): force register mode and prefill the name from Google.
+  const mustRegister =
+    authResolved && !!authUser && !user && !sessionStorage.getItem(PENDING_KEY);
+  const effectiveMode: Mode = mustRegister ? 'register' : mode;
+  // Suggested name from Google, used until the user types over it.
+  const nameValue = name || (mustRegister ? authUser?.fullName ?? '' : '');
 
   const handleLogin = async () => {
     setIsLoading(true);
@@ -86,10 +86,10 @@ export default function Onboarding() {
   };
 
   const handleRegister = async () => {
-    if (!name || !householdName) return;
+    if (!nameValue || !householdName) return;
     setIsLoading(true);
     try {
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name, householdName, role }));
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name: nameValue, householdName, role }));
       await signInWithGoogle(window.location.origin + '/');
       // Browser is now redirecting to Google; nothing else to do.
     } catch (e) {
@@ -121,7 +121,7 @@ export default function Onboarding() {
             {(['login', 'register'] as const).map(m => (
               <button
                 key={m}
-                className={`flex-1 py-2.5 text-[13px] rounded-xl font-bold tracking-tight transition-all ${mode === m ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-400 hover:text-zinc-600'}`}
+                className={`flex-1 py-2.5 text-[13px] rounded-xl font-bold tracking-tight transition-all ${effectiveMode === m ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-400 hover:text-zinc-600'}`}
                 onClick={() => setMode(m)}
                 disabled={isLoading}
               >
@@ -130,11 +130,11 @@ export default function Onboarding() {
             ))}
           </div>
 
-          {mode === 'register' && (
+          {effectiveMode === 'register' && (
             <div className="space-y-6">
               <div>
                 <label className="block text-[13px] font-bold text-zinc-400 uppercase tracking-wider mb-2 ml-1">Nama Kamu 👋</label>
-                <Input value={name} onChange={e => setName(e.target.value)} placeholder="Misal: Arif" />
+                <Input value={nameValue} onChange={e => setName(e.target.value)} placeholder="Misal: Arif" />
               </div>
 
               <div>
@@ -159,14 +159,14 @@ export default function Onboarding() {
             </div>
           )}
 
-          {mode === 'login' && (
+          {effectiveMode === 'login' && (
             <p className="text-center text-zinc-400 font-medium tracking-tight">
               Sudah punya akun? Masuk pakai Google buat lanjut belanja. 🛒
             </p>
           )}
 
           <div className="pt-2">
-            {mode === 'login' ? (
+            {effectiveMode === 'login' ? (
               <Button
                 variant="outline"
                 className="w-full text-base py-5 gap-3"
@@ -181,7 +181,7 @@ export default function Onboarding() {
                 variant="outline"
                 className="w-full text-base py-5 gap-3"
                 onClick={handleRegister}
-                disabled={!name || !householdName || isLoading}
+                disabled={!nameValue || !householdName || isLoading}
               >
                 <GoogleMark />
                 {isLoading ? 'Menghubungkan... 🔌' : 'Daftar dengan Google'}

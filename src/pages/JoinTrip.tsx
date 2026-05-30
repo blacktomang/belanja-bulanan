@@ -40,7 +40,7 @@ export default function JoinTrip() {
           role: 'shopper',
         });
         sessionStorage.removeItem(PENDING_KEY);
-        navigate('/');
+        navigate(`/list/${trip.id}`);
       } catch (e) {
         console.error(e);
         sessionStorage.removeItem(PENDING_KEY);
