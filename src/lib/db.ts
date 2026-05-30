@@ -98,6 +98,33 @@ function itemToRow(i: Item): Row {
   };
 }
 
+// item-images is a private bucket, so referenceImageUrl as fetched holds the
+// storage PATH. Swap each in place for a short-lived signed URL the <img> can
+// load. Minting a signed URL is itself gated by the bucket's SELECT policy
+// (creator or shopper), so paths the caller can't access resolve to undefined.
+const SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hour; refreshed on every refetch.
+
+async function signItemImages(items: Item[]): Promise<void> {
+  const paths = items
+    .map(i => i.referenceImageUrl)
+    .filter((p): p is string => !!p);
+  if (paths.length === 0) return;
+
+  const { data, error } = await supabase.storage
+    .from('item-images')
+    .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+  if (error) {
+    // Don't fail the whole fetch over images; just drop them.
+    for (const it of items) it.referenceImageUrl = undefined;
+    return;
+  }
+
+  const signed = new Map((data ?? []).map(d => [d.path, d.signedUrl ?? undefined]));
+  for (const it of items) {
+    if (it.referenceImageUrl) it.referenceImageUrl = signed.get(it.referenceImageUrl) ?? undefined;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Public db API — async queries + mutations only. No state, no events.
 // ---------------------------------------------------------------------------
@@ -276,19 +303,24 @@ export const db = {
       .select('*')
       .eq('list_id', listId);
     if (error) handleDbError(error, OperationType.LIST, 'items');
-    return (data ?? []).map(itemFromRow);
+    const items = (data ?? []).map(itemFromRow);
+    await signItemImages(items);
+    return items;
   },
 
-  // Upload a reference photo to the public item-images bucket and return its
-  // public URL (stored on the item as referenceImageUrl).
-  async uploadItemImage(file: File): Promise<string> {
+  // Upload a reference photo to the private item-images bucket and return its
+  // STORAGE PATH (stored on the item as referenceImageUrl). The path encodes
+  // <creatorUid>/<listId>/... so the storage RLS policies can authorize reads
+  // (creator or shopper) and writes (creator only). Display URLs are minted as
+  // short-lived signed URLs in fetchItems.
+  async uploadItemImage(file: File, listId: string, userId: string): Promise<string> {
     const ext = file.name.includes('.') ? file.name.split('.').pop() : 'jpg';
-    const path = `${uuidv4()}.${ext}`;
+    const path = `${userId}/${listId}/${uuidv4()}.${ext}`;
     const { error } = await supabase.storage
       .from('item-images')
       .upload(path, file, { contentType: file.type || undefined });
     if (error) handleDbError(error, OperationType.WRITE, `item-images/${path}`);
-    return supabase.storage.from('item-images').getPublicUrl(path).data.publicUrl;
+    return path;
   },
 
   async addItem(itemData: Omit<Item, 'id' | 'status'>): Promise<Item> {

@@ -106,7 +106,7 @@ export default function ListScreen({ user }: { user: User }) {
     if (!newItemName || !list || addingItem) return;
     setAddingItem(true);
     try {
-      const referenceImageUrl = imageFile ? await db.uploadItemImage(imageFile) : undefined;
+      const referenceImageUrl = imageFile ? await db.uploadItemImage(imageFile, list.id, user.id) : undefined;
       await db.addItem({
         listId: list.id,
         category: 'Umum',
