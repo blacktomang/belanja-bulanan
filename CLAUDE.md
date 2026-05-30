@@ -42,16 +42,16 @@ Owns: the supabase auth session (`authUser: { id, email, fullName }`), the match
 The provider's `useEffect` does: `supabase.auth.getSession()` (seed) + `supabase.auth.onAuthStateChange` (subscribe) + a Realtime channel on `public.users` filtered to the current uid (so a profile edit elsewhere propagates). When `session` is null, all of these clear. Use `authResolved` (not `user !== null`) to gate the initial spinner; the difference is "still loading" vs "definitely signed out."
 
 **2. Domain hooks (`src/hooks/`) + external stores (`src/lib/stores/`) — reactive data.**
-Each domain that needs Realtime is split in two: a thin React hook (`useLists`, `useList`, `useItems`, `useMessages`) and the keyed external store it reads from (`listsStore`, `listStore`, `itemsStore`, `messagesStore`). `useLists(householdId)` returns all of a household's lists (the home overview); `useList(listId)` returns one list (the detail screen). The hook is a one-liner over `useSyncExternalStore`. The store, built via the `createKeyedStore` factory in `src/lib/stores/_create.ts`, owns:
+Each domain that needs Realtime is split in two: a thin React hook (`useLists`, `useList`, `useItems`) and the keyed external store it reads from (`listsStore`, `listStore`, `itemsStore`). `useLists(householdId)` returns all of a household's lists (the home overview); `useList(listId)` returns one list (the detail screen). The hook is a one-liner over `useSyncExternalStore`. The store, built via the `createKeyedStore` factory in `src/lib/stores/_create.ts`, owns:
 - a per-key cache (`Map<id, { data, listeners, teardown }>`),
 - the Supabase Realtime channel (opened on first subscriber, closed when listener count hits zero),
 - the seed-fetch (kicked off when the channel opens).
 
-This is the shape React officially recommends for subscribing to external mutable systems (https://react.dev/learn/you-might-not-need-an-effect). It satisfies `react-hooks/set-state-in-effect` — no setState in any effect body — and dedupes work across consumers: if two components render `useMessages(sameId)`, they share one channel and one cache. Channel lifecycle is refcount-based: it stays open as long as at least one component is subscribed, regardless of which screen.
+This is the shape React officially recommends for subscribing to external mutable systems (https://react.dev/learn/you-might-not-need-an-effect). It satisfies `react-hooks/set-state-in-effect` — no setState in any effect body — and dedupes work across consumers: if two components render `useItems(sameId)`, they share one channel and one cache. Channel lifecycle is refcount-based: it stays open as long as at least one component is subscribed, regardless of which screen.
 
 ### `src/lib/db.ts` is stateless
 
-Pure async queries and mutations against Supabase — no cache, no events, no React imports. Fetch methods: `fetchLists`, `fetchList`, `fetchItems`, `fetchMessages`. Mutations: `createHousehold`, `createList`, `renameList`, `deleteList`, `startTrip`, `joinTrip`, `finishTrip`, `cancelTrip`, `addItem`, `updateItemStatus`, `addMessage`. Two row mappers are exported (`itemFromRow`, `messageFromRow`) because the domain hooks need them to convert Realtime `postgres_changes` payloads from snake_case rows; everything else stays internal.
+Pure async queries and mutations against Supabase — no cache, no events, no React imports. Fetch methods: `fetchLists`, `fetchList`, `fetchItems`. Mutations: `createHousehold`, `createList`, `renameList`, `deleteList`, `startTrip`, `joinTrip`, `finishTrip`, `cancelTrip`, `addItem`, `updateItemStatus`. One row mapper is exported (`itemFromRow`) because the domain hooks need it to convert Realtime `postgres_changes` payloads from snake_case rows; everything else stays internal.
 
 All writes funnel through `handleDbError`, which logs a structured `errInfo` and rethrows so callers get a useful stack trace.
 
@@ -72,7 +72,7 @@ A `ShoppingList` (`status: 'draft' | 'active' | 'archived'`) is the unit of coor
 
 ### Routing & auth
 
-`react-router-dom@7` `BrowserRouter`. `App.tsx` defines two top-level routes: `/join/:token` (renders `JoinTrip` regardless of auth state, so fresh shoppers can hit it) and `/*` (renders `AppLayout` when `useAuth().user` is non-null, otherwise `Onboarding`). Inside `AppLayout`: `/` (lists overview), `/list/:id` (one list), `/chat`, `/settings`. Both auth callsites (Onboarding, JoinTrip) call `useAuth().signInWithGoogle(redirectTo)`, which delegates to `supabase.auth.signInWithOAuth({ provider: 'google' })` — a full-page **redirect**. Each stashes its form payload in `sessionStorage` before redirecting, then a `useEffect` reads `useAuth().authUser` and the stashed payload on mount to complete the flow.
+`react-router-dom@7` `BrowserRouter`. `App.tsx` defines two top-level routes: `/join/:token` (renders `JoinTrip` regardless of auth state, so fresh shoppers can hit it) and `/*` (renders `AppLayout` when `useAuth().user` is non-null, otherwise `Onboarding`). Inside `AppLayout`: `/` (lists overview), `/list/:id` (one list), `/settings`. Both auth callsites (Onboarding, JoinTrip) call `useAuth().signInWithGoogle(redirectTo)`, which delegates to `supabase.auth.signInWithOAuth({ provider: 'google' })` — a full-page **redirect**. Each stashes its form payload in `sessionStorage` before redirecting, then a `useEffect` reads `useAuth().authUser` and the stashed payload on mount to complete the flow.
 
 ### Database security model
 
@@ -85,11 +85,11 @@ A `ShoppingList` (`status: 'draft' | 'active' | 'archived'`) is the unit of coor
 
 ### Realtime + reactivity rules
 
-When adding a new domain that needs Realtime, mirror the existing **store + hook** template (see `src/lib/stores/messages.ts` + `src/hooks/useMessages.ts` for the reference implementation):
+When adding a new domain that needs Realtime, mirror the existing **store + hook** template (see `src/lib/stores/items.ts` + `src/hooks/useItems.ts` for the reference implementation):
 
 1. **Create the store** in `src/lib/stores/<domain>.ts` using `createKeyedStore<V>(empty, initialize)`. The `initialize(key)` callback returns a function `({set, get}) => teardown` that opens the Realtime channel + seeds the cache via `db.fetch*`. Call `set(...)` whenever cached data changes; the factory handles listener fan-out. Return a cleanup function from the initializer that closes the channel and flips a `cancelled` flag for any in-flight async work.
 2. **Create the hook** in `src/hooks/use<Domain>.ts` as a one-liner: `useMemo` the store handle keyed on the id, then `useSyncExternalStore(store.subscribe, store.getSnapshot)`.
-3. **For append-only tables** (e.g. `messages`), the channel handler can map a single row via `*FromRow` and call `set([...get(), msg])`. **For tables where any row may change** (`lists`, `items`), the channel handler re-runs the seed query and calls `set(result)`.
+3. **For append-only tables**, the channel handler can map a single row via `*FromRow` and call `set([...get(), row])`. **For tables where any row may change** (`lists`, `items`), the channel handler re-runs the seed query and calls `set(result)`.
 4. **Empty defaults** must be module-level constants so `getSnapshot` returns a stable reference when there's no data (otherwise `useSyncExternalStore` will loop).
 
 ### Styling

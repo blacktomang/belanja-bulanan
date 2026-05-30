@@ -1,10 +1,10 @@
 import { supabase } from './supabase';
-import { Household, ShoppingList, Item, Message, ItemStatus } from './types';
+import { Household, ShoppingList, Item, ItemStatus } from './types';
 import { v4 as uuidv4 } from 'uuid';
 
 // ---------------------------------------------------------------------------
 // Stateless data access. Caching + reactivity live in React hooks (useAuth,
-// useLists, useList, useItems, useMessages) — not here.
+// useLists, useList, useItems) — not here.
 // ---------------------------------------------------------------------------
 
 enum OperationType {
@@ -34,8 +34,8 @@ function handleDbError(error: unknown, operationType: OperationType, path: strin
 
 // ---------------------------------------------------------------------------
 // snake_case <-> camelCase row mappers
-// itemFromRow and messageFromRow are exported because Realtime payloads in the
-// hooks (`postgres_changes`) deliver raw rows that need conversion.
+// itemFromRow is exported because Realtime payloads in the hooks
+// (`postgres_changes`) deliver raw rows that need conversion.
 // ---------------------------------------------------------------------------
 
 type Row = Record<string, any>;
@@ -103,25 +103,6 @@ function itemToRow(i: Item): Row {
     reference_image_url: i.referenceImageUrl ?? null,
     status: i.status,
     substitute: i.substitute ?? null,
-  };
-}
-
-export function messageFromRow(r: Row): Message {
-  return {
-    id: r.id,
-    householdId: r.household_id,
-    senderUserId: r.sender_user_id,
-    body: r.body,
-    createdAt: r.created_at,
-  };
-}
-function messageToRow(m: Message): Row {
-  return {
-    id: m.id,
-    household_id: m.householdId,
-    sender_user_id: m.senderUserId,
-    body: m.body,
-    created_at: m.createdAt,
   };
 }
 
@@ -280,24 +261,5 @@ export const db = {
       .update({ status, substitute: substituteDetails ?? null })
       .eq('id', itemId);
     if (error) handleDbError(error, OperationType.UPDATE, `items/${itemId}`);
-  },
-
-  // --- MESSAGES ---
-  async fetchMessages(householdId: string): Promise<Message[]> {
-    const { data, error } = await supabase
-      .from('messages')
-      .select('*')
-      .eq('household_id', householdId)
-      .order('created_at', { ascending: true });
-    if (error) handleDbError(error, OperationType.LIST, 'messages');
-    return (data ?? []).map(messageFromRow);
-  },
-
-  async addMessage(householdId: string, senderUserId: string, body: string): Promise<Message> {
-    const messageId = uuidv4();
-    const msg: Message = { id: messageId, householdId, senderUserId, body, createdAt: Date.now() };
-    const { error } = await supabase.from('messages').insert(messageToRow(msg));
-    if (error) handleDbError(error, OperationType.WRITE, `messages/${messageId}`);
-    return msg;
   },
 };

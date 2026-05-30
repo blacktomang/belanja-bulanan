@@ -43,11 +43,3 @@ export interface Item {
     approvedBySender: boolean | null;
   };
 }
-
-export interface Message {
-  id: string;
-  householdId: string;
-  senderUserId: string;
-  body: string;
-  createdAt: number;
-}

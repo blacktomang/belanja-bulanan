@@ -1,11 +1,10 @@
 import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { ShoppingBag, MessageCircle, Settings, LogOut } from 'lucide-react';
+import { ShoppingBag, Settings, LogOut } from 'lucide-react';
 import { useAuth } from './contexts/auth';
 import { User } from './lib/types';
 import Onboarding from './pages/Onboarding';
 import ListsScreen from './pages/ListsScreen';
 import ListScreen from './pages/ListScreen';
-import ChatScreen from './pages/ChatScreen';
 import JoinTrip from './pages/JoinTrip';
 
 function AppLayout({ user }: { user: User }) {
@@ -22,7 +21,6 @@ function AppLayout({ user }: { user: User }) {
           <Routes>
             <Route path="/" element={<ListsScreen user={user} />} />
             <Route path="/list/:id" element={<ListScreen user={user} />} />
-            <Route path="/chat" element={<ChatScreen user={user} />} />
             <Route path="/settings" element={
               <div className="p-8">
                 <h1 className="text-3xl font-extrabold tracking-tight mb-8">Pengaturan ⚙️</h1>
@@ -58,15 +56,6 @@ function AppLayout({ user }: { user: User }) {
                 <ShoppingBag size={24} strokeWidth={2.5} />
               </div>
               <span className={`text-[11px] font-bold mt-1 ${onListTab ? 'opacity-100' : 'opacity-0'}`}>Daftar</span>
-            </button>
-            <button
-              onClick={() => navigate('/chat')}
-              className={`flex flex-col items-center justify-center w-full h-full rounded-2xl transition-all ${location.pathname === '/chat' ? 'text-brand-pink bg-brand-pink/5' : 'text-zinc-400 hover:text-zinc-600'}`}
-            >
-              <div className={`p-2 rounded-xl transition-all ${location.pathname === '/chat' ? 'bg-brand-pink text-white shadow-lg' : ''}`}>
-                <MessageCircle size={24} strokeWidth={2.5} />
-              </div>
-              <span className={`text-[11px] font-bold mt-1 ${location.pathname === '/chat' ? 'opacity-100' : 'opacity-0'}`}>Chat</span>
             </button>
             <button
               onClick={() => navigate('/settings')}

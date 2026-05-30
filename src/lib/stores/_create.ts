@@ -1,6 +1,6 @@
 // Generic keyed external store for useSyncExternalStore.
 //
-// Each domain (messages, items, activeList) keeps a registry of caches keyed
+// Each domain (lists, items) keeps a registry of caches keyed
 // by id (householdId / listId). The first React component to subscribe with a
 // given id opens the Supabase Realtime channel + runs the seed fetch; when
 // the last subscriber unmounts, the channel is closed and the cache cleared.
