@@ -36,7 +36,6 @@ export default function JoinTrip() {
         await upsertProfile({
           id: authUser.id,
           displayName: payload.name || authUser.fullName || 'Shopper',
-          householdId: trip.householdId,
         });
         sessionStorage.removeItem(PENDING_KEY);
         navigate(`/list/${trip.id}`);

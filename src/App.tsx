@@ -29,7 +29,7 @@ function AppLayout({ user }: { user: User }) {
                   <p className="font-extrabold text-2xl mb-1">{user.displayName}</p>
                   <div className="flex gap-2 items-center mt-3">
                     <span className="bg-brand-purple text-white px-3 py-1 text-[11px] font-bold rounded-full">
-                      Anggota Rumah 🏠
+                      Pembelanja 🛒
                     </span>
                   </div>
 

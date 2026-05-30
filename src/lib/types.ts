@@ -1,18 +1,10 @@
-export interface Household {
-  id: string;
-  name: string;
-  createdAt: number;
-}
-
 export interface User {
   id: string;
   displayName: string;
-  householdId: string;
 }
 
 export interface ShoppingList {
   id: string;
-  householdId: string;
   name: string;
   status: 'draft' | 'active' | 'archived';
   createdAt: number;
@@ -27,7 +19,6 @@ export type ItemStatus = 'pending' | 'bought' | 'substituted' | 'oos' | 'skipped
 export interface Item {
   id: string;
   listId: string;
-  householdId: string;
   category: string;
   name: string;
   brand?: string;

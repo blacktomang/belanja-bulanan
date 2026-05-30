@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { db } from '../lib/db';
 import { useAuth } from '../contexts/auth';
 import { Button, Input } from '../components/ui';
 import { ShoppingBag } from 'lucide-react';
@@ -22,13 +21,12 @@ function GoogleMark() {
 export default function Onboarding() {
   const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
-  const [householdName, setHouseholdName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { authUser, user, authResolved, upsertProfile, signInWithGoogle } = useAuth();
 
   // Resume after OAuth redirect: if a session + stashed payload exist and the
-  // profile row doesn't yet, finish the household + user creation now.
+  // profile row doesn't yet, finish the user profile creation now.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -41,12 +39,10 @@ export default function Onboarding() {
       }
       if (cancelled) return;
       try {
-        const payload = JSON.parse(stashed) as { name: string; householdName: string };
-        const hh = await db.createHousehold(payload.householdName);
+        const payload = JSON.parse(stashed) as { name: string };
         await upsertProfile({
           id: authUser.id,
           displayName: payload.name || authUser.fullName || 'User',
-          householdId: hh.id,
         });
         sessionStorage.removeItem(PENDING_KEY);
         navigate('/');
@@ -83,10 +79,10 @@ export default function Onboarding() {
   };
 
   const handleRegister = async () => {
-    if (!nameValue || !householdName) return;
+    if (!nameValue) return;
     setIsLoading(true);
     try {
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name, householdName }));
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name: nameValue }));
       await signInWithGoogle(window.location.origin + '/');
       // Browser is now redirecting to Google; nothing else to do.
     } catch (e) {
@@ -133,11 +129,6 @@ export default function Onboarding() {
                 <label className="block text-[13px] font-bold text-zinc-400 uppercase tracking-wider mb-2 ml-1">Nama Kamu 👋</label>
                 <Input value={nameValue} onChange={e => setName(e.target.value)} placeholder="Misal: Arif" />
               </div>
-
-              <div>
-                <label className="block text-[13px] font-bold text-zinc-400 uppercase tracking-wider mb-2 ml-1">Nama Rumah Tangga 🏠</label>
-                <Input value={householdName} onChange={e => setHouseholdName(e.target.value)} placeholder="Keluarga..." />
-              </div>
             </div>
           )}
 
@@ -163,7 +154,7 @@ export default function Onboarding() {
                 variant="outline"
                 className="w-full text-base py-5 gap-3"
                 onClick={handleRegister}
-                disabled={!nameValue || !householdName || isLoading}
+                disabled={!nameValue || isLoading}
               >
                 <GoogleMark />
                 {isLoading ? 'Menghubungkan... 🔌' : 'Daftar dengan Google'}

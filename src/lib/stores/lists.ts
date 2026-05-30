@@ -5,24 +5,32 @@ import { createKeyedStore } from './_create';
 
 const EMPTY: ShoppingList[] = [];
 
-// All of a household's lists, kept in sync via Realtime. Any row change
-// (insert/update/delete) re-runs the seed query — lists are few per household,
-// so a full re-fetch is cheap and keeps statuses/names correct.
-export const listsStore = createKeyedStore<ShoppingList[]>(EMPTY, (householdId) => ({ set }) => {
+// Every list a user is involved in — ones they created plus ones they've been
+// assigned/invited to shop — kept in sync via Realtime. A single filter can't
+// express "created_by = me OR shopper_id = me", so we attach two
+// postgres_changes listeners (one per column) on the same channel; either fires
+// a full re-fetch. Lists are few per user, so re-fetching keeps statuses/names
+// correct cheaply, and it's what surfaces pending shopping invitations live.
+export const listsStore = createKeyedStore<ShoppingList[]>(EMPTY, (userId) => ({ set }) => {
   let cancelled = false;
 
   const refresh = async () => {
-    const data = await db.fetchLists(householdId);
+    const data = await db.fetchLists(userId);
     if (cancelled) return;
     set(data);
   };
   void refresh();
 
   const channel = supabase
-    .channel(`lists-all-${householdId}`)
+    .channel(`lists-of-${userId}`)
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'lists', filter: `household_id=eq.${householdId}` },
+      { event: '*', schema: 'public', table: 'lists', filter: `created_by=eq.${userId}` },
+      () => void refresh(),
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'lists', filter: `shopper_id=eq.${userId}` },
       () => void refresh(),
     )
     .subscribe();

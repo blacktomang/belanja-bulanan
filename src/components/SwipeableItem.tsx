@@ -73,6 +73,7 @@ export function SwipeableItem({ item, onBought, onProblem }: Props) {
           <h3 className="font-extrabold text-xl text-zinc-900 leading-tight mb-1">{item.name}</h3>
           <div className="flex items-center gap-2">
             {item.brand && <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">{item.brand}</p>}
+            {item.variant && <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">{item.variant}</p>}
             <div className="text-[10px] font-black uppercase tracking-widest text-brand-blue bg-brand-blue/10 px-2 py-0.5 rounded-lg">
               x{item.quantity}
             </div>

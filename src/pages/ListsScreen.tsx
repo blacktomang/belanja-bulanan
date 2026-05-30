@@ -4,24 +4,32 @@ import { db } from '../lib/db';
 import { useLists } from '../hooks/useLists';
 import { User, ShoppingList } from '../lib/types';
 import { Button, Input } from '../components/ui';
-import { Plus, ChevronRight, ShoppingBag, Trash2 } from 'lucide-react';
+import { Plus, ChevronRight, ShoppingBag, Trash2, UserCheck } from 'lucide-react';
 import { defaultListName, formatListDate } from '../lib/listName';
 
 // Status pill copy + colors per list state. A draft holding an invite token is
-// "waiting for a shopper", distinct from a plain editable draft.
+// "waiting for a shopper" (link sent); a draft with an assigned shopper_id is
+// "waiting for that shopper to confirm" — both distinct from a plain draft.
 function statusBadge(list: ShoppingList): { label: string; className: string } {
   if (list.status === 'active') return { label: 'Sedang belanja 🛒', className: 'bg-brand-purple/10 text-brand-purple' };
   if (list.status === 'archived') return { label: 'Selesai 🏁', className: 'bg-zinc-100 text-zinc-400' };
   if (list.inviteToken) return { label: 'Menunggu shopper ⏳', className: 'bg-brand-blue/10 text-brand-blue' };
+  if (list.shopperId) return { label: 'Menunggu konfirmasi ⏳', className: 'bg-brand-blue/10 text-brand-blue' };
   return { label: 'Draft ✍️', className: 'bg-brand-yellow/15 text-yellow-700' };
 }
 
 export default function ListsScreen({ user }: { user: User }) {
-  const lists = useLists(user.householdId);
+  const lists = useLists(user.id);
   const navigate = useNavigate();
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+
+  // Lists assigned to me as shopper that I haven't confirmed yet — the pending
+  // invitations. They surface in a banner; the confirm dialog lives in the list
+  // detail screen. Everything else renders in the normal list below.
+  const pendingInvites = lists.filter(l => l.shopperId === user.id && l.status === 'draft');
+  const otherLists = lists.filter(l => !(l.shopperId === user.id && l.status === 'draft'));
 
   const openCreate = () => {
     setNewName(defaultListName());
@@ -33,7 +41,7 @@ export default function ListsScreen({ user }: { user: User }) {
     if (!name || isCreating) return;
     setIsCreating(true);
     try {
-      const list = await db.createList(user.householdId, name, user.id);
+      const list = await db.createList(name, user.id);
       setShowCreate(false);
       setNewName('');
       navigate(`/list/${list.id}`);
@@ -89,16 +97,41 @@ export default function ListsScreen({ user }: { user: User }) {
         </div>
       )}
 
-      {/* All lists, newest first */}
-      {lists.length === 0 ? (
-        <div className="text-center py-16 px-8 bg-zinc-50 rounded-[3rem] border-2 border-dashed border-zinc-200">
-          <div className="text-4xl mb-4">🛍️</div>
-          <p className="font-extrabold text-zinc-400 mb-1">Belum ada daftar belanja</p>
-          <p className="text-xs font-medium text-zinc-400">Tap tombol + buat bikin yang pertama!</p>
+      {/* Pending shopping invitations — someone asked ME to shop. Tapping opens
+          the list detail where the confirm dialog lives. */}
+      {pendingInvites.length > 0 && (
+        <div className="mb-8 space-y-3 animate-in slide-in-from-top-4 duration-300">
+          <p className="text-xs font-bold text-brand-purple uppercase tracking-widest ml-1">Diminta Belanja 🤝</p>
+          {pendingInvites.map(list => (
+            <button
+              key={list.id}
+              onClick={() => navigate(`/list/${list.id}`)}
+              className="w-full text-left bg-brand-purple/5 border-2 border-brand-purple/20 rounded-[1.5rem] p-5 flex items-center gap-4 active:scale-[0.99] transition-transform hover:border-brand-purple/40"
+            >
+              <div className="w-12 h-12 bg-brand-purple rounded-2xl flex items-center justify-center text-white shrink-0 animate-pulse">
+                <UserCheck size={22} strokeWidth={2.5} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <span className="font-extrabold text-lg block leading-tight truncate">{list.name}</span>
+                <span className="text-[11px] font-black uppercase tracking-wider text-brand-purple">Ketuk buat konfirmasi →</span>
+              </div>
+            </button>
+          ))}
         </div>
+      )}
+
+      {/* All other lists, newest first */}
+      {otherLists.length === 0 ? (
+        pendingInvites.length === 0 && (
+          <div className="text-center py-16 px-8 bg-zinc-50 rounded-[3rem] border-2 border-dashed border-zinc-200">
+            <div className="text-4xl mb-4">🛍️</div>
+            <p className="font-extrabold text-zinc-400 mb-1">Belum ada daftar belanja</p>
+            <p className="text-xs font-medium text-zinc-400">Tap tombol + buat bikin yang pertama!</p>
+          </div>
+        )
       ) : (
         <div className="space-y-4">
-          {lists.map(list => {
+          {otherLists.map(list => {
             const badge = statusBadge(list);
             const isCreator = !!list.createdBy && list.createdBy === user.id;
             return (

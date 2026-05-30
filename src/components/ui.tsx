@@ -16,6 +16,6 @@ export function Button({ className, variant = 'default', size = 'default', ...pr
   return <button className={cn("inline-flex items-center justify-center font-bold tracking-tight transition-all focus:outline-none focus:ring-2 focus:ring-brand-blue disabled:opacity-50 disabled:pointer-events-none", variants[variant], sizes[size], className)} {...props} />
 }
 
-export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn("flex h-12 w-full rounded-2xl border-2 border-zinc-200 bg-white px-4 py-2 text-sm placeholder:text-zinc-400 focus:outline-none focus:border-brand-blue transition-all font-medium", className)} {...props} />
+export function Input({ className, ref, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
+  return <input ref={ref} className={cn("flex h-12 w-full rounded-2xl border-2 border-zinc-200 bg-white px-4 py-2 text-sm placeholder:text-zinc-400 focus:outline-none focus:border-brand-blue transition-all font-medium", className)} {...props} />
 }

@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { Household, ShoppingList, Item, ItemStatus } from './types';
+import { ShoppingList, Item, ItemStatus } from './types';
 import { v4 as uuidv4 } from 'uuid';
 
 // ---------------------------------------------------------------------------
@@ -40,14 +40,9 @@ function handleDbError(error: unknown, operationType: OperationType, path: strin
 
 type Row = Record<string, any>;
 
-function householdToRow(h: Household): Row {
-  return { id: h.id, name: h.name, created_at: h.createdAt };
-}
-
 function listFromRow(r: Row): ShoppingList {
   return {
     id: r.id,
-    householdId: r.household_id,
     name: r.name ?? 'Belanja',
     status: r.status,
     createdAt: r.created_at,
@@ -60,7 +55,6 @@ function listFromRow(r: Row): ShoppingList {
 function listToRow(l: ShoppingList): Row {
   return {
     id: l.id,
-    household_id: l.householdId,
     name: l.name,
     status: l.status,
     created_at: l.createdAt,
@@ -75,7 +69,6 @@ export function itemFromRow(r: Row): Item {
   return {
     id: r.id,
     listId: r.list_id,
-    householdId: r.household_id,
     category: r.category,
     name: r.name,
     brand: r.brand ?? undefined,
@@ -92,7 +85,6 @@ function itemToRow(i: Item): Row {
   return {
     id: i.id,
     list_id: i.listId,
-    household_id: i.householdId,
     category: i.category,
     name: i.name,
     brand: i.brand ?? null,
@@ -111,23 +103,14 @@ function itemToRow(i: Item): Row {
 // ---------------------------------------------------------------------------
 
 export const db = {
-  // --- HOUSEHOLDS ---
-  async createHousehold(name: string): Promise<Household> {
-    const householdId = uuidv4();
-    const hh: Household = { id: householdId, name, createdAt: Date.now() };
-    const { error } = await supabase.from('households').insert(householdToRow(hh));
-    if (error) handleDbError(error, OperationType.WRITE, `households/${householdId}`);
-    return hh;
-  },
-
   // --- LISTS ---
-  // Every list the household owns, newest first. The home screen renders these
-  // and lets the user open one or create a new one.
-  async fetchLists(householdId: string): Promise<ShoppingList[]> {
+  // Every list the user is involved in (created OR shopping for), newest first.
+  // The home screen renders these and lets the user open one or create a new one.
+  async fetchLists(userId: string): Promise<ShoppingList[]> {
     const { data, error } = await supabase
       .from('lists')
       .select('*')
-      .eq('household_id', householdId)
+      .or(`created_by.eq.${userId},shopper_id.eq.${userId}`)
       .order('created_at', { ascending: false });
     if (error) handleDbError(error, OperationType.LIST, 'lists');
     return (data ?? []).map(listFromRow);
@@ -143,11 +126,10 @@ export const db = {
     return data ? listFromRow(data) : null;
   },
 
-  async createList(householdId: string, name: string, createdBy: string): Promise<ShoppingList> {
+  async createList(name: string, createdBy: string): Promise<ShoppingList> {
     const listId = uuidv4();
     const newList: ShoppingList = {
       id: listId,
-      householdId,
       name,
       status: 'draft',
       createdAt: Date.now(),
@@ -237,6 +219,56 @@ export const db = {
     if (error) handleDbError(error, OperationType.UPDATE, `lists/${listId}`);
   },
 
+  // --- DIRECT SHOPPER DELEGATION ---
+  // The creator assigns a known person (e.g. a past shopper) directly. The list
+  // stays 'draft' as a *pending invitation* (shopper_id set, no token); the
+  // shopper sees it via Realtime and confirms/declines.
+  async assignShopper(listId: string, shopperId: string) {
+    const { error } = await supabase
+      .from('lists')
+      .update({ shopper_id: shopperId, started_at: Date.now(), invite_token: null, status: 'draft' })
+      .eq('id', listId);
+    if (error) handleDbError(error, OperationType.UPDATE, `lists/${listId}`);
+  },
+
+  // The invited shopper accepts: the trip goes active.
+  async confirmTrip(listId: string) {
+    const { error } = await supabase
+      .from('lists')
+      .update({ status: 'active' })
+      .eq('id', listId);
+    if (error) handleDbError(error, OperationType.UPDATE, `lists/${listId}`);
+  },
+
+  // The invited shopper declines: clear themselves so the creator can reassign.
+  // Nulling shopper_id removes the shopper's own row visibility, so a direct
+  // UPDATE fails the SELECT policy — this goes through a security-definer RPC.
+  async declineTrip(listId: string) {
+    const { error } = await supabase.rpc('decline_trip', { p_list_id: listId });
+    if (error) handleDbError(error, OperationType.UPDATE, `lists/${listId}`);
+  },
+
+  // People who have shopped the user's lists before — the candidate pool for
+  // the "pick from past shoppers" flow. Two-step: distinct shopper ids from my
+  // lists, then their profiles (visible via the users_select / shares_list_with
+  // RLS policy).
+  async fetchPastShoppers(userId: string): Promise<{ id: string; displayName: string }[]> {
+    const { data, error } = await supabase
+      .from('lists')
+      .select('shopper_id')
+      .eq('created_by', userId)
+      .not('shopper_id', 'is', null);
+    if (error) handleDbError(error, OperationType.LIST, 'pastShoppers');
+    const ids = [...new Set((data ?? []).map(r => r.shopper_id as string).filter(id => id !== userId))];
+    if (ids.length === 0) return [];
+    const { data: people, error: peopleErr } = await supabase
+      .from('users')
+      .select('id, display_name')
+      .in('id', ids);
+    if (peopleErr) handleDbError(peopleErr, OperationType.LIST, 'pastShoppers/users');
+    return (people ?? []).map(p => ({ id: p.id, displayName: p.display_name }));
+  },
+
   // --- ITEMS ---
   async fetchItems(listId: string): Promise<Item[]> {
     const { data, error } = await supabase
@@ -245,6 +277,18 @@ export const db = {
       .eq('list_id', listId);
     if (error) handleDbError(error, OperationType.LIST, 'items');
     return (data ?? []).map(itemFromRow);
+  },
+
+  // Upload a reference photo to the public item-images bucket and return its
+  // public URL (stored on the item as referenceImageUrl).
+  async uploadItemImage(file: File): Promise<string> {
+    const ext = file.name.includes('.') ? file.name.split('.').pop() : 'jpg';
+    const path = `${uuidv4()}.${ext}`;
+    const { error } = await supabase.storage
+      .from('item-images')
+      .upload(path, file, { contentType: file.type || undefined });
+    if (error) handleDbError(error, OperationType.WRITE, `item-images/${path}`);
+    return supabase.storage.from('item-images').getPublicUrl(path).data.publicUrl;
   },
 
   async addItem(itemData: Omit<Item, 'id' | 'status'>): Promise<Item> {
