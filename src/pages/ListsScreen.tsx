@@ -62,19 +62,17 @@ export default function ListsScreen({ user }: { user: User }) {
           <h1 className="text-3xl font-extrabold tracking-tight">Belanjaan 📝</h1>
           <p className="text-zinc-400 font-bold text-xs uppercase tracking-widest mt-1">Daftar Belanja Kamu</p>
         </div>
-        {user.role === 'sender' && (
-          <Button
-            size="icon"
-            onClick={() => (showCreate ? setShowCreate(false) : openCreate())}
-            className="w-12 h-12 rounded-[1.25rem] bg-brand-yellow hover:bg-brand-yellow/90 shadow-[0_4px_0_0_#D4AF17]"
-          >
-            <Plus size={24} strokeWidth={3} />
-          </Button>
-        )}
+        <Button
+          size="icon"
+          onClick={() => (showCreate ? setShowCreate(false) : openCreate())}
+          className="w-12 h-12 rounded-[1.25rem] bg-brand-yellow hover:bg-brand-yellow/90 shadow-[0_4px_0_0_#D4AF17]"
+        >
+          <Plus size={24} strokeWidth={3} />
+        </Button>
       </div>
 
       {/* Create new list — auto-named, editable */}
-      {showCreate && user.role === 'sender' && (
+      {showCreate && (
         <div className="bg-brand-blue/5 p-6 rounded-[2rem] border-2 border-brand-blue/10 mb-8 space-y-4 animate-in slide-in-from-top-4 duration-300">
           <p className="text-xs font-bold text-brand-blue uppercase tracking-widest ml-1 text-center">Daftar Baru</p>
           <Input
@@ -96,9 +94,7 @@ export default function ListsScreen({ user }: { user: User }) {
         <div className="text-center py-16 px-8 bg-zinc-50 rounded-[3rem] border-2 border-dashed border-zinc-200">
           <div className="text-4xl mb-4">🛍️</div>
           <p className="font-extrabold text-zinc-400 mb-1">Belum ada daftar belanja</p>
-          {user.role === 'sender' && (
-            <p className="text-xs font-medium text-zinc-400">Tap tombol + buat bikin yang pertama!</p>
-          )}
+          <p className="text-xs font-medium text-zinc-400">Tap tombol + buat bikin yang pertama!</p>
         </div>
       ) : (
         <div className="space-y-4">

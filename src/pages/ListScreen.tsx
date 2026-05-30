@@ -6,7 +6,7 @@ import { useItems } from '../hooks/useItems';
 import { Item, User } from '../lib/types';
 import { SwipeableItem } from '../components/SwipeableItem';
 import { Button, Input } from '../components/ui';
-import { Plus, Image as ImageIcon, X, Play, Share2, ChevronLeft, Pencil, Trash2, Check } from 'lucide-react';
+import { Plus, Image as ImageIcon, X, Play, Share2, ChevronLeft, Pencil, Check } from 'lucide-react';
 
 export default function ListScreen({ user }: { user: User }) {
   const { id: listId } = useParams<{ id: string }>();
@@ -115,18 +115,6 @@ export default function ListScreen({ user }: { user: User }) {
     } catch (e) {
       console.error(e);
       alert('Gagal mengganti nama daftar. 🛡️');
-    }
-  };
-
-  const handleDeleteList = async () => {
-    if (!list) return;
-    if (!confirm(`Hapus daftar "${list.name}"? Semua barang di dalamnya ikut terhapus.`)) return;
-    try {
-      await db.deleteList(list.id);
-      navigate('/');
-    } catch (e) {
-      console.error(e);
-      alert('Gagal menghapus daftar. 🛡️');
     }
   };
 
