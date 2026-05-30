@@ -4,13 +4,10 @@ export interface Household {
   createdAt: number;
 }
 
-export type Role = 'sender' | 'shopper' | 'helper';
-
 export interface User {
   id: string;
   displayName: string;
   householdId: string;
-  role: Role;
 }
 
 export interface ShoppingList {

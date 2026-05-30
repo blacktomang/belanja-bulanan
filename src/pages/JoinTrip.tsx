@@ -37,7 +37,6 @@ export default function JoinTrip() {
           id: authUser.id,
           displayName: payload.name || authUser.fullName || 'Shopper',
           householdId: trip.householdId,
-          role: 'shopper',
         });
         sessionStorage.removeItem(PENDING_KEY);
         navigate(`/list/${trip.id}`);

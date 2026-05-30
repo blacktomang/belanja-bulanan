@@ -182,24 +182,15 @@ export default function ListScreen({ user }: { user: User }) {
             </>
           )}
         </div>
-        {!editingName && (
-          <div className="flex items-center gap-2 shrink-0">
-            {isCreator && (
-              <button onClick={() => void handleDeleteList()} aria-label="Hapus daftar" className="w-12 h-12 rounded-[1.25rem] flex items-center justify-center text-red-400 hover:text-red-500 hover:bg-red-50 transition-colors">
-                <Trash2 size={20} />
-              </button>
-            )}
-            {user.role === 'sender' && !isTripActive && (
-              <Button size="icon" onClick={() => setShowAdd(!showAdd)} className="w-12 h-12 rounded-[1.25rem] bg-brand-yellow hover:bg-brand-yellow/90 shadow-[0_4px_0_0_#D4AF17]">
-                <Plus size={24} strokeWidth={3} />
-              </Button>
-            )}
-          </div>
+        {!isTripActive && (
+          <Button size="icon" onClick={() => setShowAdd(!showAdd)} className="w-12 h-12 rounded-[1.25rem] bg-brand-yellow hover:bg-brand-yellow/90 shadow-[0_4px_0_0_#D4AF17]">
+            <Plus size={24} strokeWidth={3} />
+          </Button>
         )}
       </div>
 
-      {/* Start Trip Logic for Senders */}
-      {!isTripActive && !isWaitingForShopper && user.role === 'sender' && !inviteLink && (
+      {/* Start Trip — any household member can kick off a trip */}
+      {!isTripActive && !isWaitingForShopper && !inviteLink && (
         <div className="mb-8 space-y-2">
           <Button
             className={`w-full bg-brand-green h-16 text-lg ${canStartTrip ? 'shadow-[0_4px_0_0_#1DA86D]' : 'opacity-50 grayscale cursor-not-allowed bg-zinc-200 text-zinc-400 shadow-none'}`}
@@ -271,18 +262,18 @@ export default function ListScreen({ user }: { user: User }) {
                    db.finishTrip(list.id);
                  }
                }}>Selesaikan Belanja 🏁</Button>
-             ) : user.role === 'sender' ? (
+             ) : (
                <Button variant="outline" className="flex-1 border-red-200 text-red-500 hover:bg-red-50" onClick={() => {
                  if(confirm("Mau batalkan trip ini? Daftar akan terbuka kembali.")) {
                    void db.cancelTrip(list.id);
                  }
                }}>Batalkan Trip 🛑</Button>
-             ) : null}
+             )}
           </div>
         </div>
       )}
 
-      {isWaitingForShopper && user.role === 'sender' && (
+      {isWaitingForShopper && (
         <div className="mb-8">
            <Button variant="outline" className="w-full border-red-200 text-red-500 hover:bg-red-50 h-14" onClick={() => {
              if(confirm("Batal cari shopper? Link yang sudah dikirim tidak akan bisa dipakai lagi.")) {
