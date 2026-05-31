@@ -1,0 +1,11 @@
+[build]
+  command = "pnpm build"
+  publish = "dist"
+
+# SPA fallback: React Router owns the routes, so any path that isn't a real
+# file must serve index.html (status 200, not a redirect) and let the client
+# router resolve it. Without this, refreshing/deep-linking /list/:id 404s.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
