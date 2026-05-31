@@ -1,58 +1,62 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../lib/db';
 import { useAuth } from '../contexts/auth';
-import { Button, Input } from '../components/ui';
+import { Button } from '../components/ui';
 import { UserCheck } from 'lucide-react';
 
 const PENDING_KEY = 'join-pending';
 
 export default function JoinTrip() {
   const { token } = useParams<{ token: string }>();
-  const [name, setName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { authUser, upsertProfile, signInWithGoogle } = useAuth();
+  const joining = useRef(false);
 
-  // Resume after OAuth redirect.
+  // Resume after OAuth redirect: Google already gave us the name, so just join
+  // the trip and create the profile from the Google account.
   useEffect(() => {
     let cancelled = false;
+    const stashed = sessionStorage.getItem(PENDING_KEY);
+    if (!stashed || !token || !authUser || joining.current) return;
+    joining.current = true;
     (async () => {
-      const stashed = sessionStorage.getItem(PENDING_KEY);
-      if (!stashed || !token || !authUser) return;
-      if (cancelled) return;
       try {
-        const payload = JSON.parse(stashed) as { name: string; token: string };
+        const payload = JSON.parse(stashed) as { token: string };
         if (payload.token !== token) {
           sessionStorage.removeItem(PENDING_KEY);
+          joining.current = false;
           return;
         }
         const trip = await db.joinTrip(token, authUser.id);
         if (!trip) {
           sessionStorage.removeItem(PENDING_KEY);
-          alert('Link tidak valid atau sudah dipakai! 🛑');
+          joining.current = false;
+          if (!cancelled) alert('Link tidak valid atau sudah dipakai! 🛑');
           return;
         }
         await upsertProfile({
           id: authUser.id,
-          displayName: payload.name || authUser.fullName || 'Shopper',
+          displayName: authUser.fullName || 'Shopper',
         });
         sessionStorage.removeItem(PENDING_KEY);
-        navigate(`/list/${trip.id}`);
+        if (!cancelled) navigate(`/list/${trip.id}`);
       } catch (e) {
         console.error(e);
         sessionStorage.removeItem(PENDING_KEY);
-        alert('Gagal bergabung. 🛡️');
+        joining.current = false;
+        if (!cancelled) alert('Gagal bergabung. 🛡️');
       }
     })();
     return () => { cancelled = true; };
   }, [token, navigate, authUser, upsertProfile]);
 
   const handleJoin = async () => {
-    if (!name || !token) return;
+    if (!token) return;
     setIsLoading(true);
     try {
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name, token }));
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ token }));
       await signInWithGoogle(`${window.location.origin}/join/${token}`);
     } catch (e) {
       console.error(e);
@@ -61,6 +65,9 @@ export default function JoinTrip() {
       setIsLoading(false);
     }
   };
+
+  // After OAuth we briefly have a session while the join completes.
+  const finishing = !!authUser && !!sessionStorage.getItem(PENDING_KEY);
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-[#FDFDFD] text-zinc-900 p-8 font-sans">
@@ -71,17 +78,13 @@ export default function JoinTrip() {
         <h1 className="text-3xl font-extrabold tracking-tight mb-2">Terima Titipan</h1>
         <p className="text-zinc-400 font-medium tracking-tight mb-12">Kamu diundang buat bantuin belanja! ✨</p>
 
-        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border-2 border-zinc-50 relative text-left">
-          <label className="block text-[13px] font-bold text-zinc-400 uppercase tracking-wider mb-2 ml-1">Nama Kamu 🛒</label>
-          <Input
-            value={name}
-            onChange={e => setName(e.target.value)}
-            placeholder="Siapa nih yang belanja?"
-            className="mb-8"
-          />
+        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border-2 border-zinc-50 relative">
+          <p className="text-zinc-400 font-medium tracking-tight mb-8">
+            Masuk pakai Google buat mulai bantuin belanja. 🛒
+          </p>
 
-          <Button className="w-full text-lg py-5 bg-brand-purple shadow-[0_4px_0_0_#7C5DDF]" onClick={handleJoin} disabled={!name || isLoading}>
-            {isLoading ? 'Menghubungkan... 🔌' : 'Bantu Belanja! 🚀'}
+          <Button className="w-full text-lg py-5 gap-3 bg-brand-purple shadow-[0_4px_0_0_#7C5DDF]" onClick={handleJoin} disabled={isLoading || finishing}>
+            {isLoading || finishing ? 'Menghubungkan... 🔌' : 'Bantu Belanja! 🚀'}
           </Button>
         </div>
       </div>

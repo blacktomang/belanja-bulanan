@@ -1,11 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/auth';
-import { Button, Input } from '../components/ui';
+import { Button } from '../components/ui';
 import { ShoppingBag } from 'lucide-react';
-
-type Mode = 'login' | 'register';
-const PENDING_KEY = 'onboarding-pending';
 
 function GoogleMark() {
   return (
@@ -19,56 +16,37 @@ function GoogleMark() {
 }
 
 export default function Onboarding() {
-  const [mode, setMode] = useState<Mode>('login');
-  const [name, setName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { authUser, user, authResolved, upsertProfile, signInWithGoogle } = useAuth();
+  const registering = useRef(false);
 
-  // Resume after OAuth redirect: if a session + stashed payload exist and the
-  // profile row doesn't yet, finish the user profile creation now.
+  // Google handles sign-in AND registration — there's no separate flow. When we
+  // come back from OAuth with a session but no profile row yet (a brand-new
+  // account), create the profile from the Google name and head straight in.
   useEffect(() => {
     let cancelled = false;
+    if (!authResolved || !authUser || user || registering.current) return;
+    registering.current = true;
     (async () => {
-      const stashed = sessionStorage.getItem(PENDING_KEY);
-      if (!stashed || !authUser) return;
-      if (user) {
-        sessionStorage.removeItem(PENDING_KEY);
-        navigate('/');
-        return;
-      }
-      if (cancelled) return;
       try {
-        const payload = JSON.parse(stashed) as { name: string };
         await upsertProfile({
           id: authUser.id,
-          displayName: payload.name || authUser.fullName || 'User',
+          displayName: authUser.fullName || 'User',
         });
-        sessionStorage.removeItem(PENDING_KEY);
-        navigate('/');
+        if (!cancelled) navigate('/');
       } catch (e) {
         console.error(e);
-        sessionStorage.removeItem(PENDING_KEY);
-        alert('Gagal menyelesaikan pendaftaran. Coba lagi ya! 🛡️');
+        registering.current = false;
+        if (!cancelled) alert('Gagal masuk. Coba lagi ya! 🛡️');
       }
     })();
     return () => { cancelled = true; };
-  }, [navigate, authUser, user, upsertProfile]);
+  }, [authResolved, authUser, user, upsertProfile, navigate]);
 
-  // A user who signed in via "Masuk" but has no profile yet (brand-new Google
-  // account) lands here with a session but no household — they MUST register.
-  // Derive that rather than flipping state in an effect (which the project's
-  // lint rules forbid): force register mode and prefill the name from Google.
-  const mustRegister =
-    authResolved && !!authUser && !user && !sessionStorage.getItem(PENDING_KEY);
-  const effectiveMode: Mode = mustRegister ? 'register' : mode;
-  // Suggested name from Google, used until the user types over it.
-  const nameValue = name || (mustRegister ? authUser?.fullName ?? '' : '');
-
-  const handleLogin = async () => {
+  const handleStart = async () => {
     setIsLoading(true);
     try {
-      sessionStorage.removeItem(PENDING_KEY);
       await signInWithGoogle(window.location.origin + '/');
       // Browser is now redirecting to Google; nothing else to do.
     } catch (e) {
@@ -78,30 +56,18 @@ export default function Onboarding() {
     }
   };
 
-  const handleRegister = async () => {
-    if (!nameValue) return;
-    setIsLoading(true);
-    try {
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ name: nameValue }));
-      await signInWithGoogle(window.location.origin + '/');
-      // Browser is now redirecting to Google; nothing else to do.
-    } catch (e) {
-      console.error(e);
-      sessionStorage.removeItem(PENDING_KEY);
-      alert('Gagal daftar dengan Google. 🛡️');
-      setIsLoading(false);
-    }
-  };
+  // After OAuth we briefly have a session but no profile while it's being created.
+  const finishing = !!authUser && !user;
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-[#FDFDFD] text-zinc-900 p-8 font-sans">
       <div className="w-full max-w-sm">
         <div className="mb-12 text-center">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-brand-yellow rounded-[2rem] shadow-lg mb-6 rotate-3">
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-brand-yellow rounded-4xl shadow-lg mb-6 rotate-3">
             <ShoppingBag size={40} className="text-white" strokeWidth={2.5} />
           </div>
           <h1 className="text-4xl font-extrabold tracking-tight mb-2">Belanja Bulanan</h1>
-          <p className="text-zinc-400 font-medium tracking-tight">Belanja jadi makin seru bareng-bareng! ✨</p>
+          <p className="text-zinc-400 font-medium tracking-tight">Tracking belanjaan jadi satset! ✨</p>
         </div>
 
         <div className="space-y-8 bg-white p-8 rounded-[2.5rem] shadow-xl border-2 border-zinc-50 relative">
@@ -109,57 +75,20 @@ export default function Onboarding() {
             Go!
           </div>
 
-          {/* Masuk / Daftar toggle */}
-          <div className="flex gap-2 p-1.5 bg-zinc-100 rounded-2xl">
-            {(['login', 'register'] as const).map(m => (
-              <button
-                key={m}
-                className={`flex-1 py-2.5 text-[13px] rounded-xl font-bold tracking-tight transition-all ${effectiveMode === m ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-400 hover:text-zinc-600'}`}
-                onClick={() => setMode(m)}
-                disabled={isLoading}
-              >
-                {m === 'login' ? 'Masuk' : 'Daftar'}
-              </button>
-            ))}
-          </div>
-
-          {effectiveMode === 'register' && (
-            <div className="space-y-6">
-              <div>
-                <label className="block text-[13px] font-bold text-zinc-400 uppercase tracking-wider mb-2 ml-1">Nama Kamu 👋</label>
-                <Input value={nameValue} onChange={e => setName(e.target.value)} placeholder="Misal: Arif" />
-              </div>
-            </div>
-          )}
-
-          {effectiveMode === 'login' && (
-            <p className="text-center text-zinc-400 font-medium tracking-tight">
-              Sudah punya akun? Masuk pakai Google buat lanjut belanja. 🛒
-            </p>
-          )}
+          <p className="text-center text-zinc-400 font-medium tracking-tight">
+            Login pakai Google dan mulai belanjaan. 🛒
+          </p>
 
           <div className="pt-2">
-            {effectiveMode === 'login' ? (
-              <Button
-                variant="outline"
-                className="w-full text-base py-5 gap-3"
-                onClick={handleLogin}
-                disabled={isLoading}
-              >
-                <GoogleMark />
-                {isLoading ? 'Menghubungkan... 🔌' : 'Masuk dengan Google'}
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                className="w-full text-base py-5 gap-3"
-                onClick={handleRegister}
-                disabled={!nameValue || isLoading}
-              >
-                <GoogleMark />
-                {isLoading ? 'Menghubungkan... 🔌' : 'Daftar dengan Google'}
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              className="w-full text-base py-5 gap-3"
+              onClick={handleStart}
+              disabled={isLoading || finishing}
+            >
+              <GoogleMark />
+              {isLoading || finishing ? 'Menghubungkan... 🔌' : 'Mulai Belanja'}
+            </Button>
           </div>
         </div>
       </div>
