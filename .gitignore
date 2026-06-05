@@ -5,10 +5,9 @@ coverage/
 .DS_Store
 *.log
 
-# Env files — secrets stay local, only templates + client-safe prod config tracked
+# Env files — secrets stay local, only the template is tracked
 .env*
 !.env.example
-!.env.production
 
 # Supabase CLI per-machine scratch state
 supabase/.branches/
