@@ -59,4 +59,14 @@ export default tseslint.config(
       'no-restricted-syntax': 'off',
     },
   },
+  {
+    // Service worker scripts in public/ run in the ServiceWorker global scope
+    // (self, clients, registration, ...). Lint them with those globals.
+    files: ['public/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: { ...globals.serviceworker },
+    },
+  },
 );

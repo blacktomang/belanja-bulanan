@@ -6,6 +6,7 @@ import Onboarding from './pages/Onboarding';
 import ListsScreen from './pages/ListsScreen';
 import ListScreen from './pages/ListScreen';
 import JoinTrip from './pages/JoinTrip';
+import NotificationToggle from './components/NotificationToggle';
 
 function AppLayout({ user }: { user: User }) {
   const navigate = useNavigate();
@@ -32,6 +33,8 @@ function AppLayout({ user }: { user: User }) {
                       Pembelanja 🛒
                     </span>
                   </div>
+
+                  <NotificationToggle userId={user.id} />
 
                   <button
                     onClick={() => { void signOut(); }}

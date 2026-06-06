@@ -42,6 +42,9 @@ export default defineConfig(({mode}) => {
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/auth\//],
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          // Merge our Web Push handlers (push / notificationclick) into the
+          // generated SW. Lives in public/, so it ships at /push-sw.js.
+          importScripts: ['/push-sw.js'],
           // Google Fonts are imported in index.css — cache them at runtime.
           runtimeCaching: [
             {
