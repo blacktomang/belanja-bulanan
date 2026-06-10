@@ -7,18 +7,22 @@ import ListsScreen from './pages/ListsScreen';
 import ListScreen from './pages/ListScreen';
 import JoinTrip from './pages/JoinTrip';
 import NotificationToggle from './components/NotificationToggle';
+import InstallPwaDialog from './components/InstallPwaDialog';
 
 function AppLayout({ user }: { user: User }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { signOut } = useAuth();
-  // The "Daftar" tab covers both the overview ("/") and any list detail ("/list/:id").
-  const onListTab = location.pathname === '/' || location.pathname.startsWith('/list');
+  // "Daftar" is the default tab: selected everywhere except "/settings".
+  const onListTab = !location.pathname.startsWith('/settings');
 
   return (
-    <div className="min-h-screen bg-[#FDFDFD] flex justify-center font-sans text-zinc-900 selection:bg-brand-yellow/30">
-      <div className="w-full max-w-md bg-white min-h-screen relative flex flex-col md:shadow-2xl md:my-4 md:rounded-[3rem] overflow-hidden border-8 border-white">
-        <main className="flex-1 overflow-y-auto">
+    <div className="min-h-dvh bg-[#FDFDFD] flex justify-center font-sans text-zinc-900 selection:bg-brand-yellow/30">
+      {/* h-dvh (not min-h-screen): the shell is clamped to the *visible* viewport
+          so <main> scrolls internally and the bottom nav is always on screen —
+          100vh overshoots on mobile browsers while the URL bar is showing. */}
+      <div className="w-full max-w-md bg-white h-dvh md:h-[calc(100dvh-2rem)] relative flex flex-col md:shadow-2xl md:my-4 md:rounded-[3rem] overflow-hidden border-8 border-white">
+        <main className="flex-1 min-h-0 overflow-y-auto">
           <Routes>
             <Route path="/" element={<ListsScreen user={user} />} />
             <Route path="/list/:id" element={<ListScreen user={user} />} />
@@ -49,7 +53,7 @@ function AppLayout({ user }: { user: User }) {
         </main>
 
         {/* Bottom Tab Bar */}
-        <nav className="border-t-2 border-zinc-100 bg-white/80 backdrop-blur-xl pb-safe-area z-50">
+        <nav className="shrink-0 border-t-2 border-zinc-100 bg-white/80 backdrop-blur-xl pb-safe-area z-50">
           <div className="flex justify-around items-center h-20 px-4">
             <button
               onClick={() => navigate('/')}
@@ -71,6 +75,8 @@ function AppLayout({ user }: { user: User }) {
             </button>
           </div>
         </nav>
+
+        <InstallPwaDialog />
       </div>
     </div>
   );
