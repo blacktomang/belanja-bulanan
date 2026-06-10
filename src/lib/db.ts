@@ -338,4 +338,37 @@ export const db = {
       .eq('id', itemId);
     if (error) handleDbError(error, OperationType.UPDATE, `items/${itemId}`);
   },
+
+  // --- PUSH SUBSCRIPTIONS (Web Push / VAPID) ---
+  // Upsert on endpoint: the browser may hand back the same endpoint across
+  // sign-ins, and re-subscribing must not 409 on the unique constraint.
+  async savePushSubscription(sub: {
+    userId: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }) {
+    const { error } = await supabase
+      .from('push_subscriptions')
+      .upsert(
+        {
+          id: uuidv4(),
+          user_id: sub.userId,
+          endpoint: sub.endpoint,
+          p256dh: sub.p256dh,
+          auth: sub.auth,
+          created_at: Date.now(),
+        },
+        { onConflict: 'endpoint' },
+      );
+    if (error) handleDbError(error, OperationType.WRITE, 'push_subscriptions');
+  },
+
+  async deletePushSubscription(endpoint: string) {
+    const { error } = await supabase
+      .from('push_subscriptions')
+      .delete()
+      .eq('endpoint', endpoint);
+    if (error) handleDbError(error, OperationType.DELETE, 'push_subscriptions');
+  },
 };

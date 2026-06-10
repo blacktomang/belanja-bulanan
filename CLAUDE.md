@@ -21,7 +21,7 @@ Package manager is pnpm (pinned via `packageManager` in `package.json`). README.
 - `supabase db diff -f <name>` — generates a migration from ad-hoc schema changes you made via `supabase db query`. Workflow: iterate with `supabase db query`, then `db diff` to capture the result.
 - `supabase db advisors --local` — runs Supabase's lint rules (security/performance). Run before committing a migration.
 
-Auth provider config lives in `supabase/config.toml` (Google client id/secret pulled from env via `env(...)` substitution — see `.env.example`). For the local stack to accept Google OAuth, export `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before `supabase start`, and add `http://127.0.0.1:54321/auth/v1/callback` to the Google OAuth client's authorized redirect URIs.
+Auth provider config lives in `supabase/config.toml` (Google client id/secret pulled from env via `env(...)` substitution — see `.env.example`). For the local stack to accept Google OAuth, export `AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `AUTH_EXTERNAL_GOOGLE_SECRET` before `supabase start`, and add `http://127.0.0.1:54321/auth/v1/callback` to the Google OAuth client's authorized redirect URIs.
 
 ### Env file split
 

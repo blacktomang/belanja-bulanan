@@ -27,8 +27,8 @@ pnpm install
 # 2. Frontend env — client-side, gets bundled into the browser
 cp .env.example .env.local
 #    Then fill in:
-#    - SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID   (from Google Cloud Console)
-#    - SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET      (from Google Cloud Console)
+#    - AUTH_EXTERNAL_GOOGLE_CLIENT_ID   (from Google Cloud Console)
+#    - AUTH_EXTERNAL_GOOGLE_SECRET      (from Google Cloud Console)
 #    VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY get filled in after
 #    the first `supabase start` (see step 4).
 
@@ -52,7 +52,7 @@ In Google Cloud Console → APIs & Services → Credentials → your OAuth 2.0 C
 - `http://127.0.0.1:54321/auth/v1/callback` (local)
 - `https://<your-project-ref>.supabase.co/auth/v1/callback` (production, once you have a project)
 
-The local Supabase Auth reads the client id/secret from your shell env at boot. The simplest pattern: keep them in `.env.local` and source it (or use a tool like [direnv](https://direnv.net/)) before `supabase start`. `supabase/config.toml` does `env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)` substitution.
+The local Supabase Auth reads the client id/secret from your shell env at boot. The simplest pattern: keep them in `.env.local` and source it (or use a tool like [direnv](https://direnv.net/)) before `supabase start`. `supabase/config.toml` does `env(AUTH_EXTERNAL_GOOGLE_CLIENT_ID)` substitution.
 
 ---
 
@@ -155,6 +155,70 @@ pnpm functions:deploy gemini-proxy            # deploys the function
 
 ---
 
+## 6b. Push notifications (Web Push / VAPID)
+
+Device push is delivered with the **Web Push API** — no Firebase, no OneSignal, no
+cost. It works on Android (Chrome/Firefox/Edge) and on iOS 16.4+ **only when the
+app is installed to the Home Screen** (PWA). The pieces:
+
+| Piece | Where |
+| --- | --- |
+| Push + click handlers | `public/push-sw.js` (merged into the workbox SW via `importScripts` in `vite.config.ts`) |
+| Subscribe / unsubscribe | `src/lib/push.ts`, toggled from Settings (`NotificationToggle`) |
+| Stored subscriptions | `public.push_subscriptions` table (RLS: own rows only) |
+| Sender | `send-push` Edge Function (`web-push` + VAPID, service-role read) |
+| Trigger | `private.notify_list_event()` on `lists` UPDATE → `pg_net` → `send-push` |
+
+**One-time setup:**
+
+1. **Generate a VAPID keypair** (only once, ever):
+
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+
+   - Public key → `VITE_VAPID_PUBLIC_KEY` in `.env` **and** `VAPID_PUBLIC_KEY` in
+     `supabase/functions/.env` (they must match).
+   - Private key → `VAPID_PRIVATE_KEY` in `supabase/functions/.env` only.
+   - Set `VAPID_SUBJECT` to a `mailto:` or `https:` contact URL.
+
+2. **Point the DB trigger at the function.** It reads two Postgres settings and
+   no-ops until they're set, so notifications only fire once configured:
+
+   ```sql
+   -- Production (run via supabase db query or the SQL editor):
+   alter database postgres set app.settings.edge_url =
+     'https://<project-ref>.supabase.co/functions/v1/send-push';
+   alter database postgres set app.settings.service_role_key = '<service-role-key>';
+
+   -- Local dev (the DB container reaches the functions runtime via host.docker.internal):
+   alter database postgres set app.settings.edge_url =
+     'http://host.docker.internal:54321/functions/v1/send-push';
+   alter database postgres set app.settings.service_role_key = '<local-service-role-key>';
+   ```
+
+   (`supabase status` prints the local `service_role key`.)
+
+3. **Ship it:** `pnpm db:push` (table + trigger), `pnpm secrets:push` (VAPID keys),
+   `pnpm functions:deploy send-push`.
+
+**Testing it:** open Settings, flip **Notifikasi** on (grant permission), then have
+another user start/finish/assign a trip — the relevant party gets a push. To poke
+the function directly:
+
+```bash
+curl -i http://127.0.0.1:54321/functions/v1/send-push \
+  -H "Authorization: Bearer <service-role-key>" \
+  -H "Content-Type: application/json" \
+  -d '{"userId":"<a-subscribed-user-id>","title":"Tes 🛎️","body":"Halo!","url":"/"}'
+```
+
+> iOS note: Safari only exposes `PushManager` after the PWA is added to the Home
+> Screen and opened standalone. In a normal Safari tab the toggle reports
+> "unsupported" — that's expected.
+
+---
+
 ## 7. Deploy to production
 
 One-time link:
@@ -205,6 +269,6 @@ Anything in the client bundle is public. Treat `VITE_*` keys as published the mo
 
 - **`supabase start` hangs or fails:** make sure Docker Desktop is running. `supabase stop --no-backup && supabase start` clears a wedged stack.
 - **Google sign-in fails locally with `redirect_uri_mismatch`:** the URI in Google Cloud Console must exactly match `http://127.0.0.1:54321/auth/v1/callback`.
-- **`env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID) is empty`:** the var wasn't exported in the shell that ran `supabase start`. Source `.env.local` or use direnv.
+- **`env(AUTH_EXTERNAL_GOOGLE_CLIENT_ID) is empty`:** the var wasn't exported in the shell that ran `supabase start`. Source `.env.local` or use direnv.
 - **Migration applied locally but missing in prod:** `pnpm db:push` was skipped. Migrations are not auto-applied.
 - **Realtime subscription doesn't fire:** confirm the table is in the `supabase_realtime` publication; see `supabase/migrations/*_initial_schema.sql` for the existing pattern.

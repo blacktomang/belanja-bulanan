@@ -160,6 +160,8 @@ additional_redirect_urls = [
   "http://127.0.0.1:3000/**",
   "http://localhost:3000",
   "http://localhost:3000/**",
+  "https://celebrated-lebkuchen-ce2005.netlify.app",
+  "https://celebrated-lebkuchen-ce2005.netlify.app/**"
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
@@ -321,15 +323,15 @@ max_frequency = "5s"
 # `twitter`, `x`, `slack`, `spotify`, `workos`, `zoom`.
 [auth.external.google]
 enabled = true
-client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+client_id = "env(AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
 # DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
-secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+secret = "env(AUTH_EXTERNAL_GOOGLE_SECRET)"
 # Auth callback URL that GoTrue tells Google to redirect back to.
 # Local CLI's GoTrue doesn't auto-derive this when auth.external_url is unset,
 # so we hardcode the local callback. This URL must ALSO appear in the Google
 # OAuth client's Authorized redirect URIs (in Google Cloud Console).
 # Production uses the dashboard for provider config, so this value is local-only.
-redirect_uri = "http://127.0.0.1:54321/auth/v1/callback"
+redirect_uri = "env(REDIRECT_URL)"
 # Required for local sign-in with Google because Google issues no nonce when
 # the auth flow originates from a public client.
 skip_nonce_check = false
@@ -370,6 +372,12 @@ enabled = false
 authorization_url_path = "/oauth/consent"
 # Allow dynamic client registration
 allow_dynamic_registration = false
+
+[functions.send-push]
+# This function authenticates callers itself (it requires the service role key
+# in the Authorization header), so skip the platform's Supabase-JWT gate — the
+# DB trigger that invokes it doesn't carry an end-user JWT.
+verify_jwt = false
 
 [edge_runtime]
 enabled = true
